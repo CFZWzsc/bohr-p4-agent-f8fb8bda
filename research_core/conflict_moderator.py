@@ -18,7 +18,8 @@ _NEG_RX = re.compile(
     re.I,
 )
 _MOD_COND_RX = re.compile(
-    r"(\b\d+(?:\.\d+)?\s*(?:°C|K|MPa|bar|kPa|mA/cm2|mW/cm2|min|h|hours|cycles|wt%|mg/L|nm)\b|\blow\s+pressure\b|\bhigh\s+pressure\b|\broom\s+temperature\b|\bvisible\s+light\b|\bUV\b)",
+    r"(\b\d+(?:\.\d+)?\s*(?:°C|K|MPa|bar|kPa|mA/cm2|mW/cm2|mS/cm|min|h|hours|days|weeks|months|cycles|wt%|mol%|mg/L|mmol/L|nm|µm|%)\b|"
+    r"\bn\s*=\s*\d+\b|\bp\s*[<=>]\s*0?\.\d+\b|\b95%\s*CI\b|\blow\s+pressure\b|\bhigh\s+pressure\b|\broom\s+temperature\b|\bvisible\s+light\b|\bUV\b|\bplacebo\b|\bRCT\b|\bcohort\b)",
     re.I,
 )
 _TOKEN_RX = re.compile(r"[a-z][a-z0-9\-]{3,}|[\u4e00-\u9fff]{2,4}", re.I)

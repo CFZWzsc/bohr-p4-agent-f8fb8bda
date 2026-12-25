@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
+import zipfile
 import zlib
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,21 @@ def _stdlib_pdf_fallback(raw_bytes: bytes) -> str:
             if sum(ch.isalnum() for ch in piece) >= 3:
                 chunks.append(piece)
     return _clean_space(" ".join(chunks))
+
+
+def decode_docx_document(docx_path: Path) -> str:
+    try:
+        ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        with zipfile.ZipFile(str(docx_path), "r") as zf:
+            root = ET.fromstring(zf.read("word/document.xml"))
+        paras = []
+        for p in root.findall(f".//{ns}p"):
+            txt = "".join(t.text or "" for t in p.findall(f".//{ns}t")).strip()
+            if txt:
+                paras.append(txt)
+        return "\n\n".join(paras)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def decode_pdf_document(pdf_path: Path) -> str:
@@ -163,6 +179,23 @@ class CorpusLoader:
                     case_data = parsed
             except Exception:  # noqa: BLE001
                 case_data = {}
+
+        # Merge nested Wenyon input.json if case.json lacks inline question/records
+        if not any(case_data.get(k) for k in ("records", "papers", "documents", "literature", "sources", "research_question", "question", "topic")):
+            for ip in sorted(self.input_dir.rglob("input.json")):
+                if "__pycache__" in ip.parts:
+                    continue
+                try:
+                    raw_i = ip.read_bytes()
+                    loaded_i = json.loads(raw_i.decode("utf-8-sig", errors="replace"))
+                    if isinstance(loaded_i, dict):
+                        corpus_blobs.append(raw_i.decode("utf-8-sig", errors="replace"))
+                        for k, v in loaded_i.items():
+                            if k not in case_data or case_data[k] in (None, "", [], {}):
+                                case_data[k] = v
+                        break
+                except Exception:  # noqa: BLE001
+                    continue
 
         for tf in ("task.md", "task.txt"):
             tp = self.input_dir / tf
@@ -279,6 +312,12 @@ class CorpusLoader:
                     _append_record({"source_id": path.stem, "title": title, "text": txt}, rel, fhash)
             elif ext == ".pdf":
                 txt = decode_pdf_document(path)
+                if txt:
+                    corpus_blobs.append(txt)
+                first_ln = txt.splitlines()[0].strip()[:180] if txt.strip() else path.stem
+                _append_record({"source_id": path.stem, "title": first_ln, "text": txt}, rel, fhash)
+            elif ext == ".docx":
+                txt = decode_docx_document(path)
                 if txt:
                     corpus_blobs.append(txt)
                 first_ln = txt.splitlines()[0].strip()[:180] if txt.strip() else path.stem

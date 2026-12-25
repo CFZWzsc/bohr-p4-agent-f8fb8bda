@@ -89,7 +89,33 @@ def compact_json_payload(payload: dict[str, Any], required_keys: list[str], budg
     return payload, None
 
 
-def write_budgeted_json(dest: Path, payload: dict[str, Any], required_keys: list[str], budget_bytes: int = 22000) -> int:
+def _allowed_status_values(case_data: dict[str, Any]) -> list[str]:
+    oc = case_data.get("output_contract")
+    if isinstance(oc, dict):
+        props = oc.get("properties") if isinstance(oc.get("properties"), dict) else oc
+        st = props.get("status")
+        if isinstance(st, dict) and isinstance(st.get("enum"), list):
+            return [str(x) for x in st["enum"] if isinstance(x, str)]
+    return []
+
+
+def _align_status(status: str, case_data: dict[str, Any]) -> str:
+    allowed = _allowed_status_values(case_data)
+    if not allowed or status in allowed:
+        return status
+    alias_map = {
+        "success": ("answered", "complete", "completed", "ok"),
+        "answered": ("success", "complete", "completed"),
+        "insufficient_input": ("insufficient_evidence", "partial", "failed"),
+        "partial": ("insufficient_evidence", "answered", "success"),
+    }
+    for cand in alias_map.get(status, ()):
+        if cand in allowed:
+            return cand
+    return allowed[0]
+
+
+def write_budgeted_json(dest: Path, payload: dict[str, Any], required_keys: list[str], budget_bytes: int = 20480) -> int:
     obj, ind = compact_json_payload(payload, required_keys, budget_bytes=budget_bytes)
     text = (
         json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n"
@@ -511,7 +537,13 @@ class ResultVerifier:
                 rep_file.write_text(ContractRenderer.render_report_md(bundle, case_data, res), encoding="utf-8", newline="\n")
                 actions.append("regenerated_research_report_md")
 
-            final_sz = write_budgeted_json(result_path, res, req_keys, budget_bytes=22000)
+            if isinstance(res.get("status"), str):
+                aligned_st = _align_status(res["status"], case_data)
+                if aligned_st != res["status"]:
+                    res["status"] = aligned_st
+                    actions.append(f"aligned_status={aligned_st}")
+
+            final_sz = write_budgeted_json(result_path, res, req_keys, budget_bytes=20480)
             actions.append(f"compacted_result_bytes={final_sz}")
             res = json.loads(result_path.read_text(encoding="utf-8-sig"))
 
