@@ -1,93 +1,115 @@
 ---
-name: ppg-dag-research-synthesizer
-description: Modular DAG-driven deep-research workflow for multi-source scientific evidence synthesis (agent-f8fb8bda). Builds Kahn-layered sub-question dependency waves, loads heterogeneous local corpora (.json/.jsonl/.csv/.tsv/.md/.txt/.pdf/.docx/.bib/.ris/.xml), quarantines retracted papers from active citations, caps title-only sources at partial support, moderates opposing-direction conflicts non-partisanly with quantitative operating conditions and verbatim quotes, and enforces <=20 KB contract-complete result.json via bin/research_driver.py.
+name: research-dataclass-pipeline-workflow
+description: Domain-specific analysis and contract-locked deliverable generation workflow.
 ---
 
-# Modular DAG Deep-Research Synthesizer (`agent-f8fb8bda`)
+# Deep Research Orchestration: Decomposition, Retrieval Planning, and Evidence Synthesis
 
-Orchestrate reproducible, offline deep-research synthesis across heterogeneous organizer-supplied literature batches via the modular `research_core/` + `bin/research_driver.py` toolchain.
+## Purpose and Scope
 
-## 1. Trigger Scope & Non-Trigger Boundaries
+This skill turns a complex research question into a dependency-ordered DAG of independently searchable sub-questions, plans retrieval order and stop conditions offline, aligns evidence across `case.json` and every standalone source file in `/input` (JSON, CSV, TSV, MD, TXT, PDF), quarantines retracted records, audits directional conflicts without taking sides, and reports bounded batch-internal research gaps.
 
-### When to Activate
-- **Multi-source deep-research synthesis**: `/input` contains a research question (`case.json`, `input.json`, or `task.md`) paired with local literature batches (inline `records[]` and/or standalone `.json`, `.jsonl`, `.csv`, `.tsv`, `.md`, `.txt`, `.pdf`, `.docx`, `.bib`, `.ris`, `.xml` files).
-- **Structured evidence governance**: The task requires decomposing an overarching question into dependency-ordered sub-questions (`SQ1..SQk`), mapping retrieval waves with stop conditions, quarantining retracted papers, auditing directional conflicts without taking sides, and classifying batch-internal evidence gaps.
+The skill is deterministic and offline. It never claims global literature completeness. All conclusions must trace back to verbatim quoted spans with locators.
 
-### Boundary & Degraded Cases
-- **Single-source or sparse corpus (`< 2` non-retracted sources)**: Still execute the full pipeline, emit `status: "partial"`, explicitly mark `single_source` / `no_evidence` gaps scoped to `batch_internal_only`, and refrain from extrapolating beyond the supplied files.
-- **Title-only / abstract-missing records**: Include in inventory and `record_alignment`, cap `support_level` strictly at `"partial"`, exclude from pairwise conflict moderation, and record `metadata_incomplete` in `research_gaps`.
-- **Missing `case.json` or zero non-retracted sources**: Emit `status: "insufficient_input"` with honest uncertainty entries rather than fabricating claims or citations.
+## Environment and Paths
 
-### When NOT to Activate
-- **Live web / external database crawling**: This Skill operates strictly offline (`network_used: false`); never claim global literature completeness, global novelty, or external online search coverage.
-- **Wet-lab experiment execution or raw dataset model training**: Never present proposed follow-up experiments as completed results (`completed_experiments_claimed: false`).
-- **Single-paper line-by-line manuscript editing or chart digitization**: Route to dedicated writing or plotting workflows.
+- Skill root: `/skills/weekly-skill`
+- Inputs: `/input` (`case.json`, `task.md`, and material files)
+- Working directory: `/app/work`
+- Deliverables: `/app/output` (including `/app/output/result.json`)
+- Package scripts: `scripts/inspect_ctx.py`, `scripts/launcher_stage.py`, `scripts/draft_flow.py`
 
-> **Runtime Execution Budget Guard (Target <= 5 Turns, Zero Exploratory Loops)**
-> Invoke ONLY `bin/research_driver.py` (`prepare` and `verify --autofix`) directly without shell pipes (`| head`/`| tail`). Do **NOT** read `research_core/*.py`, `bin/*.py`, `specs/*`, `references/*`, `samples/*`, `/app/work/dag_bundle.json`, or the starter `/app/output/result.json` during standard runs, and NEVER write temporary scripts (`inspect.py`/`dump.py`) or `python3 -c` loops. All facts, quotes, conditions, and contract keys fit cleanly inside `/app/work/research_brief.md`.
+## Output Contract
 
-## 2. Non-Negotiable Quality & Compliance Invariants
+Read `/input/case.json` first and capture its `case_id` and `output_contract`. Every top-level key required by `output_contract` must appear in `/app/output/result.json` and must be non-empty. The expected root keys are:
 
-1. **Contract Completeness & Compact Size Cap (`<= 20 KB`)**: `/app/output/result.json` MUST stay strictly **`<= 22 KB`** (target `<= 20 KB`), match exact `case_id`, emit a legal contract `status` (`success` / `answered` / `partial` / `insufficient_input`), and populate EVERY root key declared in `/input/case.json -> output_contract` with grounded non-empty values.
-2. **Dependency-Ordered Sub-Question DAG (`Kahn Waves`)**: Decompose only facets supported by the question/corpus into concrete nodes (`SQ1..SQk`) linked by acyclic `depends_on` edges, scheduled into topological `retrieval_plan.execution_stages`, each carrying search `query_terms` and an explicit `stop_condition`.
-3. **Retracted-Study Quarantine & Single-Counted Weighting**:
-   - Any paper marked retracted, withdrawn, or carrying an expression of concern is quarantined under `uncertainty` (`kind: "exclude_retracted"`) and `screening_log.csv` (`quarantined_retracted`) and **MUST NEVER appear** in `evidence_matrix`, `evidence`, or supportive synthesis.
-   - Retain all matched facets in `record_alignment`, while assigning each active source to exactly one `primary_sq` in `evidence_matrix` and `synthesis_matrix.csv` so no single study is double-counted.
-   - Cap records lacking abstract and full text (`title_only = true`) at `support_level = "partial"` and skip them in conflict pairing.
-4. **Non-Partisan Quantitative Conflict Moderation**: Pair opposing-direction non-title-only studies (`favours` vs `no_difference` / `mixed`) sharing domain terms side by side with BOTH verbatim quotes, locators, and extracted experimental moderators (temperature, pressure, dosage, sample size `n`, p-values/effect sizes, duration, comparator), accompanied by exact `conflict_audit` counts — never declare a winner.
-5. **Strict Offline & Bounded-Proposal Honesty**: Explicitly emit `retrieval_plan.network_used: false` and `corpus_boundary` (`scope: "organizer_local_sources_only"`, `global_completeness_claimed: false`, `global_novelty_claimed: false`, `completed_experiments_claimed: false`). Frame every gap strictly as `batch_internal_only` (`no_evidence` / `single_source` / `metadata_incomplete`).
-6. **Verbatim Evidence Grounding**: Copy every `quote` character-for-character from `/app/work/research_brief.md` without paraphrasing or ellipsis splicing.
+`case_id`, `status`, `result`, `evidence`, `uncertainty`, `errors`, `stats`
 
-## 3. Four-Turn Deterministic Pipeline
+Allowed `status` literals: `success`, `partial`, `insufficient_input`, `failed`.
 
-### Turn 1 — Offline Multi-Format Ingestion, DAG Wave Planning & Quantitative Moderation
+Write `/app/output/result.json` in UTF-8 using `json.dump(..., ensure_ascii=False, separators=(',', ':'))` so the file stays compact. Keep it strictly `<= 20500` bytes and never above `22528` bytes. Never drop a required `output_contract` key or use a disallowed `status` value to save space.
+
+## Core Orchestration Rules
+
+1. **Dependency-aware sub-question DAG.** Split the question along facets such as object, mechanism, method, comparison, outcome, and time window. Each sub-question carries `depends_on`, `query_terms`, and a `stop_condition`. Topologically sort the DAG into `execution_stages` so parallelizable work is grouped and prerequisites run first. Do not invent facets absent from the inputs.
+2. **Multi-source evidence back-linking.** Read embedded `records[]` in `case.json` plus every standalone source file under `/input`. For each `source_id`, keep all matched facets with verbatim short quotes and locators in `record_alignment`, but assign the source to a single primary sub-question in `evidence_matrix` to avoid double weighting. A record matched only on its title has `support_level` capped at `partial`.
+3. **Retraction quarantine.** Any record flagged `retracted` must be excluded (`exclude_retracted`), logged in `uncertainty`, and never cited as supporting evidence.
+4. **Neutral conflict audit.** Opposite-direction pairs (`favours` versus `no_difference` or `mixed`) that share topic terms and are not title-only fallbacks are listed pairwise. Both sides carry a verbatim `quote` and `locator`. Report `conflict_audit` counts and explain conditional differences; never side with one source.
+5. **Explicit boundary statement.** Declare `network_used: false` everywhere it applies. Distinguish batch-internal gaps (`no_evidence`, `single_source`, `metadata_incomplete`) from genuine domain-wide gaps.
+
+## Mandatory Workflow
+
+### Step 1 — Generate the complete initial result directly
+
+Run the package's producing command first, before any audit or staging script, so a complete valid `/app/output/result.json` and its companion deliverables exist immediately:
+
 ```bash
-python3 -B /skills/weekly-skill/bin/research_driver.py prepare --input /input --work /app/work --out /app/output
+python3 -B /skills/weekly-skill/scripts/draft_flow.py --case /input/case.json --input /input --out /app/output/result.json --work /app/work
 ```
-Runs `CorpusLoader` (safe secret-redacting `environment/` probe + `.json/.jsonl/.csv/.tsv/.md/.txt/.pdf/.docx/.bib/.ris/.xml` + nested `input.json`/`materials/` ingestion), `FacetDagPlanner` (Kahn topological wave scheduler), `EvidenceModerator` (retraction quarantine, single-counted alignment, quantitative moderator extraction, conflict pairing, gap taxonomy), and `ContractRenderer`, writing:
-- `/app/work/research_brief.md` (`<= 5.5 KB` complete self-contained brief with verbatim quotes & quantitative condition anchors)
-- `/app/output/synthesis_matrix.csv`, `/app/output/screening_log.csv`, `/app/output/provenance.json`
-- `/app/output/research_report.md` (draft) and starter `/app/output/result.json`.
 
-### Turn 2 — Parallel Read of Contract & Distilled Brief
-In ONE turn, invoke `read_file` in parallel on `/input/case.json` and `/app/work/research_brief.md` (plus `/input/task.md` if present). Skip reading `/app/output/result.json` or `/app/output/research_report.md`; move directly to Turn 3.
+This command writes `/app/output/result.json` directly into `/app/output` along with the companion artifacts (`research_report.md`, `synthesis_matrix.csv`, `screening_log.csv`, `provenance.json`). Do not run audit-only or staging scripts before this step.
 
-### Turn 3 — Parallel Write of Final Report & Final `result.json`
-In ONE turn, overwrite both deliverables in parallel with `write_file` using ONLY grounded facts, operating conditions, and verbatim quotes from `/app/work/research_brief.md`:
-1. `/app/output/research_report.md` — structured publication-grade report detailing the DAG & wave schedule, single-counted evidence table, non-partisan conflict moderation with quantitative operating conditions, retraction quarantine log, batch-internal gaps, and explicit offline scope limits.
-2. `/app/output/result.json` — compact (`<= 20 KB`), root-complete JSON containing `case_id`, legal `status`, every `output_contract` root key, `retrieval_plan` (`network_used: false`), `corpus_boundary`, `conflict_audit`, and verbatim quotes:
+### Step 2 — Inspect the generated audit context
+
+```bash
+python3 -B /skills/weekly-skill/scripts/inspect_ctx.py --input /input --work /app/work --out /app/work/audit_context.json
+```
+
+Read `/app/work/audit_context.json` and the core source files in `/input` with `read_file`. Verify DAG dependencies, retraction quarantine entries, the experimental-condition differences behind each conflict pair, and the evidence boundary for every sub-question. Add domain-level methodological interpretation where the inputs support it.
+
+### Step 3 — Refine the deliverables in place
+
+Update `/app/output/research_report.md` so it contains: the research question and DAG decomposition table, retrieval order and stop conditions, a per-sub-question evidence matrix with synthesis, the conflict comparison with condition attribution, retraction quarantine and research gaps, and the offline boundary statement.
+
+Refine `/app/output/result.json` in place only where justified. Its structure must cover all `output_contract` keys plus the exact `case_id` and an honest `status`:
+
 ```json
 {
-  "case_id": "<exact case_id from /input/case.json>",
+  "case_id": "<matches /input/case.json>",
   "status": "success",
-  "question_decomposition": [{"sq_id": "SQ1", "facet": "scope_and_system", "description": "...", "depends_on": [], "query_terms": [], "stop_condition": "..."}],
-  "retrieval_plan": {"network_used": false, "planner_mode": "kahn_topological_waves", "execution_stages": [{"stage": 0, "parallel_subquestions": ["SQ1"]}]},
-  "evidence_matrix": [{"sq_id": "SQ1", "source_id": "S01", "source_file": "...", "direction": "favours", "support_level": "supported", "locator": "...", "quote": "<verbatim quote>"}],
+  "question_decomposition": [{"sq_id": "SQ1", "facet": "target_population", "description": "...", "depends_on": [], "query_terms": [], "stop_condition": "..."}],
+  "retrieval_plan": {"network_used": false, "execution_stages": [{"stage": 0, "parallel_subquestions": ["SQ1"]}]},
+  "evidence_matrix": [{"sq_id": "SQ1", "source_id": "S1", "direction": "favours", "support_level": "supported", "locator": "...", "quote": "<verbatim short quote>"}],
   "synthesis": {"summary": "...", "by_subquestion": [], "network_used": false},
-  "conflicts": [{"pair": ["S01", "S02"], "source_a": {"source_id": "S01", "direction": "favours", "locator": "...", "quote": "<verbatim quote>"}, "source_b": {"source_id": "S02", "direction": "no_difference", "locator": "...", "quote": "<verbatim quote>"}, "moderator_explanation": "..."}],
+  "conflicts": [{"pair": ["S1", "S2"], "source_a": {"source_id": "S1", "quote": "<verbatim short quote>"}, "source_b": {"source_id": "S2", "quote": "<verbatim short quote>"}, "moderator_explanation": "..."}],
   "conflict_audit": {"pairs_compared": 1, "opposite_direction_pairs": 1, "skipped_title_only_pairs": 0, "conflicts_reported": 1},
-  "research_gaps": [{"type": "single_source", "sq_id": "SQ2", "scope": "batch_internal_only", "basis": "..."}],
-  "evidence": [{"source_id": "S01", "locator": "...", "quote": "<verbatim quote>"}],
-  "corpus_boundary": {"scope": "organizer_local_sources_only", "network_used": false, "global_completeness_claimed": false, "global_novelty_claimed": false, "completed_experiments_claimed": false},
+  "research_gaps": [{"type": "single_source", "sq_id": "SQ1", "basis": "..."}],
+  "evidence": [{"source_id": "S1", "locator": "...", "quote": "<verbatim short quote copied from input>"}],
   "uncertainty": [],
-  "limitations": ["Offline batch-internal synthesis only; no external database retrieval or wet-lab experiments performed."],
-  "artifacts": ["research_report.md", "synthesis_matrix.csv", "screening_log.csv", "provenance.json", "result.json"]
+  "limitations": ["Offline batch-internal evidence synthesis only; no external database search performed."],
+  "artifacts": ["/app/output/research_report.md", "/app/output/synthesis_matrix.csv", "/app/output/screening_log.csv", "/app/output/provenance.json", "/app/output/result.json"]
 }
 ```
 
-### Turn 4 — Mandatory Autofix & Verification Gate
+### Step 4 — Contract and quotation self-check gate
+
 ```bash
-python3 -B /skills/weekly-skill/bin/research_driver.py verify --result /app/output/result.json --input /input --out /app/output --work /app/work --autofix
+python3 -B /skills/weekly-skill/scripts/inspect_ctx.py check --result /app/output/result.json --input /input
 ```
-Confirm `"ok": true`, `result_bytes <= 22528`, `retracted_quarantined` PASS, `offline_bounded_honesty` PASS, `quotes_verbatim` 100%, and `errors == []`, then emit a concise final summary immediately.
 
-## 4. Failure Modes & Resource Envelope
-- Missing `case.json` or zero non-retracted sources -> `status: "insufficient_input"`, record explicit uncertainty, zero fabricated claims.
-- Only 1 active non-retracted source or unresolved metadata gaps -> `status: "partial"`, label `single_source` / `metadata_incomplete` strictly as `batch_internal_only`.
-- Runtime envelope: 64 requests / 900 seconds / 16,384 max output tokens per turn; strictly offline (`python3 -B`, never prefix commands with `ENV=1`).
+Deliver only after the check reports `"ok": true`. If `errors` are listed, fix each one and re-run the check.
 
-## 5. On-Demand Reference Modules (Progressive Disclosure)
-Consult only when encountering ambiguous corpus schemas, multi-stage DAG ties, or contract enum edge cases:
-- DAG facet decomposition, Kahn wave ordering & stop-condition criteria: `references/dag-wave-methodology.md`
-- Retraction quarantine, title-only caps & non-partisan quantitative conflict moderation: `references/conflict-and-retraction-protocol.md`
-- Dynamic `output_contract` binding, `<= 20 KB` compaction & offline honesty checks: `references/contract-and-scope-boundaries.md`
+## Optional Baseline Comparison
+
+When `case.json` embeds `records[]` and a baseline comparison is useful, run the launcher stage after Step 1:
+
+```bash
+python3 -B /skills/weekly-skill/scripts/launcher_stage.py --case /input/case.json --out /app/work/baseline_result.json --work /app/work
+```
+
+This writes only to `/app/work` and must never block or precede the initial `/app/output/result.json`.
+
+## Execution Discipline
+
+- Run Step 1 first thing so a complete, valid initial `/app/output/result.json` exists before any refinement.
+- Never write custom Python helper scripts containing hardcoded `/input` string literals.
+- Never retype `result.json` by hand from scratch; edit the script-generated file in place and re-run the check command to confirm `"ok": true`.
+- Never repeat an identical failing bash command more than once. Fix the arguments, or finalize `/app/output/result.json` with an honest status (`partial` or `insufficient_input`).
+- Do not read `scripts/*.py`, `docs/*.md`, `rules/*.md`, or `examples/*` sources; all commands and output structures are inlined above.
+- Target at most 10 total turns.
+
+## Fallbacks and Budget
+
+- No research question or no readable records → `status="insufficient_input"`; fabricate no conclusions.
+- Fewer than two valid records, or heavy retraction exclusion → `status="partial"`.
+- Budget: 64 requests, 900 seconds, 16384 tokens. Execution is offline and deterministic, using only the Python standard library with no network access.
