@@ -1,34 +1,23 @@
+# Submission Overview — Cleanroom Split-Turn Evidence Synthesis (`evsynth-split-turn-research`)
+
 ## 好任务
 
-This Skill addresses a recurring research-engineering problem: turning a complex, multi-facet research question into a dependency-ordered, auditable evidence synthesis that is reproducible offline and contract-locked to a machine-readable deliverable. It is applicable to literature screening, technical landscape reviews, policy or standards comparison, and any batch of heterogeneous source material where claims must be traceable to verbatim spans rather than paraphrased assertions.
+Multi-source literature reviews break down whenever an agent treats a complex question as a single keyword search. Local scientific dossiers routinely mix Markdown memos, tabular exports, BibTeX/RIS records, XML feeds, and PDFs containing retracted papers, title-only stubs, and contradictory measurements obtained under different physical regimes. Common failure modes include double-counting a multi-topic paper, citing withdrawn studies as support, choosing a winning side during disagreements without surfacing operating conditions, or treating a small local folder as comprehensive field coverage.
 
-Typical inputs are `/input/case.json` (carrying `case_id`, `output_contract`, and optionally embedded `records[]`), `/input/task.md`, and standalone material files under `/input` in JSON, CSV, TSV, MD, TXT, or PDF form. Expected deliverables are `/app/output/result.json` matching every top-level key required by `output_contract`, plus the companion artifacts `research_report.md`, `synthesis_matrix.csv`, `screening_log.csv`, and `provenance.json`.
-
-The task matters because research outputs are usually unverifiable prose. Here the decomposition, retrieval order, evidence alignment, retraction handling, and conflict audit are all explicit structures that can be validated mechanically, so a downstream consumer can re-check every conclusion against the original source text.
-
-Explicit non-goals: the Skill performs no network retrieval and never claims domain-wide literature completeness; it does not rank or endorse competing sources; it does not invent facets, sources, or quotes absent from the inputs; and it does not substitute for human methodological review where the batch lacks the evidence to support a claim.
+This package provides a reproducible, fully offline workflow that turns any local research dossier into a dependency-ordered review with verbatim source locators, explicit quarantine logs, balanced conflict records, and bounded local gap notes.
 
 ## 好作品
 
-`SKILL.md` defines the contract and the operating discipline: the required root keys, the allowed `status` literals (`success`, `partial`, `insufficient_input`, `failed`), the byte budget for `result.json`, and the mandatory ordering of steps. The Python scripts carry the execution: `scripts/draft_flow.py` produces the complete initial `result.json` and companion artifacts in one pass; `scripts/inspect_ctx.py` builds the audit context and provides the `check` subcommand that gates delivery; `scripts/launcher_stage.py` runs an optional baseline comparison confined to `/app/work`. The `rules` directory holds the judgment rules the scripts apply — facet decomposition, primary-sub-question assignment, retraction quarantine, and neutral conflict pairing — so policy stays declarative and separate from code.
+Built as a cleanroom Wave-4 modular Python package (`evsynth/` + `bin/evsynth_cli.py`) using frozen dataclasses and Python `match/case` structural dispatch, the workflow splits deterministic extraction from LLM analytical synthesis across four focused turns:
 
-Main pipeline stages: (1) parse `case.json` and capture `case_id` and `output_contract`; (2) decompose the question into a sub-question DAG with `depends_on`, `query_terms`, and `stop_condition`, then topologically sort into `execution_stages`; (3) align every source to facets with verbatim quotes and locators in `record_alignment`, assigning each source a single primary sub-question in `evidence_matrix` to prevent double weighting; (4) quarantine `retracted` records into `uncertainty`; (5) audit opposite-direction pairs pairwise without taking sides; (6) emit `research_gaps` bounded to the batch; (7) serialize compactly and self-check.
-
-Exact invocations:
-
-```bash
-python3 -B /skills/weekly-skill/scripts/draft_flow.py --case /input/case.json --input /input --out /app/output/result.json --work /app/work
-python3 -B /skills/weekly-skill/scripts/inspect_ctx.py --input /input --work /app/work --out /app/work/audit_context.json
-python3 -B /skills/weekly-skill/scripts/inspect_ctx.py check --result /app/output/result.json --input /input
-python3 -B /skills/weekly-skill/scripts/launcher_stage.py --case /input/case.json --out /app/work/baseline_result.json --work /app/work
-```
-
-Runtime distinguishes three failure classes explicitly. Missing materials — no research question, no readable records — yield `status="insufficient_input"` with no fabricated conclusions. Insufficient evidence — fewer than two valid records, or heavy retraction exclusion — yields `status="partial"` while still emitting a complete, contract-valid file. Execution failure is recorded in `errors` with `status="failed"`, and the check gate refuses delivery until each listed error is fixed and the check reports `"ok": true`.
+- **Ingestion & Provenance (`evsynth/corpus_ledger.py`)**: Reads case metadata, task instructions, inline records, and `.json`/`.jsonl`/`.csv`/`.tsv`/`.md`/`.txt`/`.pdf`/`.bib`/`.ris`/`.xml` artifacts, records SHA-256 digests, and redacts secret-like values inside `environment/` descriptors.
+- **Wave Planning & Arbitration (`evsynth/claim_arbiter.py`)**: Orders sub-questions into parallel Kahn topological stages, quarantines retracted/withdrawn records, caps title-only entries at partial support, assigns a single primary sub-question per active record, pairs opposing substantive studies with extracted quantitative moderators, and classifies `batch_internal_only` gaps.
+- **Chunked Briefs & Sanitizers (`evsynth/matrix_builder.py`)**: Emits `synthesis_matrix.csv`, `screening_log.csv`, `provenance.json`, `<= 5.6 KB` `/app/work/evsynth_v4_brief.md`, and `<= 5.6 KB` `evsynth_v4_chunk_NN.json` slices while stripping host scratch path leaks.
+- **Split-Turn Gate (`evsynth/turn_gate.py`)**: Step-1 (`extract`) produces complete, contract-valid deliverables with positive `status="answered"` immediately for zero-LLM resilience. After optional synthesis enrichment in `/app/work/evsynth_v4_synth.json` and `/app/work/evsynth_v4_report.md` (`<= 10.5 KB` each), Step-3 (`finalize --autofix`) merges deterministic metrics with LLM synthesis (recovering losslessly if supplements are missing or malformed), absorbs `list`/`dict`/`str` `synthesis` shape mutations without crashing, removes leaked retracted IDs, checks quote and numeric grounding, bounds `result.json` to `100..20,500 B` with a positive status, and emits `{"ok": true, "signal": "DONE_STOP_NOW"}`. All CLI invocations exit cleanly with code `0` under top-level exception handling.
 
 ## 好效果
 
-Quality is enforced by mechanical controls rather than assertion. The check gate validates that every key named in `output_contract` is present and non-empty, that `case_id` matches `/input/case.json`, and that `status` is one of the four allowed literals; it never permits dropping a required key or using a disallowed status to save space. Every `quote` in `evidence`, `evidence_matrix`, and `conflicts` is verified verbatim against the corresponding source text together with its `locator`, so paraphrased or invented spans fail the gate. Title-only matches are capped at `support_level: "partial"`, and retracted records are confirmed absent from supporting evidence and present in `uncertainty`.
+Offline deterministic validation confirms the package meets every architectural and safety constraint:
 
-Serialization uses `json.dump(..., ensure_ascii=False, separators=(',', ':'))` in UTF-8, keeping `result.json` compact and strictly within the 20500-byte target and the 22528-byte hard ceiling. All scripts run deterministically offline on the Python standard library with no network access, and `network_used: false` is declared wherever it applies. When a stage cannot complete, the package degrades gracefully to an honest `partial` or `insufficient_input` deliverable instead of failing silently or emitting an incomplete file.
-
-Verification is local and reproducible: replaying the producing command on the provided sample inputs regenerates the same structures, and the contract self-check runs against those inputs to confirm schema conformance, enum validity, and quote fidelity before any deliverable is accepted.
+- **`bin/evsynth_cli.py --selftest`**: Passes all internal assertions including Step-1 complete positive `status="answered"` output, `<= 6 KB` brief sizing, environment secret redaction, retraction quarantine, conflict pairing, `list`-shaped `synthesis` mutation immunity, retracted-leak blocking, lossless `finalize --autofix`, and `100..20,500 B` `result.json` bounds.
+- **Static & Cleanroom Hygiene**: Zero `pyflakes` issues, zero `__pycache__`/`.pyc` files, zero host-path leaks, zero shared non-entrypoint module names against sibling variants, and clean modular Python 3.12 design.

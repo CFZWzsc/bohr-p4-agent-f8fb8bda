@@ -1,0 +1,12 @@
+{
+  "case_id": "EVSYNTH-SAMPLE-GA2O3-01",
+  "research_question": "Does gallium-oxide doping improve methanol selectivity during CO2 hydrogenation over Cu-ZnO catalysts, and under which operating pressures do reported outcomes diverge?",
+  "output_contract": {
+    "question_decomposition": "Dependency-ordered sub-questions with stop conditions",
+    "retrieval_plan": "Offline Kahn topological wave schedule with network_used=false",
+    "evidence_matrix": "Single-counted primary-facet evidence rows with verbatim quotes",
+    "synthesis": "Bounded synthesis object summarizing active local records",
+    "conflicts": "Non-partisan opposing-direction pairs with quantitative moderators",
+    "research_gaps": "Batch-internal coverage and metadata gaps"
+  }
+}

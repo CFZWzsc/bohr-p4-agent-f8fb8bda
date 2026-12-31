@@ -1,0 +1,36 @@
+format_version: 3
+skill:
+  name: evsynth-split-turn-research
+runtime:
+  interpreter: python3
+  min_version: "3.10"
+  offline_only: true
+  bytecode_disabled: true
+  paths:
+    input_dir: /input
+    work_dir: /app/work
+    output_dir: /app/output
+
+optional_packages:
+  python: [fitz, pypdf]
+  binaries: [pdftotext]
+
+modules:
+  entrypoint: bin/evsynth_cli.py
+  package_dir: evsynth/
+  files:
+    - evsynth/__init__.py
+    - evsynth/corpus_ledger.py
+    - evsynth/claim_arbiter.py
+    - evsynth/matrix_builder.py
+    - evsynth/turn_gate.py
+
+work_prefix: evsynth_v4_
+chunk_max_bytes: 5600
+result_byte_range: [100, 20500]
+deliverables:
+  - result.json
+  - research_report.md
+  - synthesis_matrix.csv
+  - screening_log.csv
+  - provenance.json

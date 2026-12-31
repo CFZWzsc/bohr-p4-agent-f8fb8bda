@@ -1,0 +1,4 @@
+source_id,title,year,doi,abstract,retracted,retraction_reason
+H02,Low-Pressure Ga2O3 Cu-ZnO Hydrogenation,2024,10.1000/hydro.102,"At 1 bar and 220 °C, Ga2O3-doped Cu-ZnO showed no significant difference in methanol selectivity versus bare Cu-ZnO control (p = 0.61).",false,
+H03,Short Title-Only Note on Cu-ZnO Promoters,2023,10.1000/hydro.103,,false,
+H04,RETRACTED: 98% Selectivity Claim on Cu-ZnO,2022,10.1000/hydro.104,"Claimed 98% methanol selectivity before journal retraction.",true,Publisher retraction due to unverified spectra.

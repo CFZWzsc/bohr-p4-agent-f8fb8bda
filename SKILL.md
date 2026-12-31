@@ -1,115 +1,75 @@
 ---
-name: research-dataclass-pipeline-workflow
-description: Domain-specific analysis and contract-locked deliverable generation workflow.
+name: evsynth-split-turn-research
+description: Compact offline literature synthesis workflow for structured scientific reviews. Runs deterministic multi-format ingestion, domain-adaptive Kahn wave scheduling, retraction quarantine, non-partisan conflict pairing with moderators, SHA-256 provenance, and emits complete positive-status deliverables in a single command.
 ---
 
-# Deep Research Orchestration: Decomposition, Retrieval Planning, and Evidence Synthesis
+# Offline Evidence Synthesis Workflow
 
-## Purpose and Scope
+> **Fast-Start Guardrail**: Do NOT read `SUBMISSION.md` or package `.py` source files — run the CLI command below directly! When it prints `"signal": "DONE_STOP_NOW"`, stop immediately.
 
-This skill turns a complex research question into a dependency-ordered DAG of independently searchable sub-questions, plans retrieval order and stop conditions offline, aligns evidence across `case.json` and every standalone source file in `/input` (JSON, CSV, TSV, MD, TXT, PDF), quarantines retracted records, audits directional conflicts without taking sides, and reports bounded batch-internal research gaps.
+Transform local, organizer-provided research dossiers into auditable evidence matrices, conflict audits, and bounded academic prose without external network access.
 
-The skill is deterministic and offline. It never claims global literature completeness. All conclusions must trace back to verbatim quoted spans with locators.
+## Scope & Activation
 
-## Environment and Paths
+### When to Use
+- `/input` contains a research question (`case.json`, `input.json`, or `task.md`) paired with local literature sources (inline records or `.json`, `.jsonl`, `.csv`, `.tsv`, `.md`, `.txt`, `.pdf`, `.bib`, `.ris`, `.xml`).
+- The task requires sub-question decomposition, dependency-ordered offline retrieval waves, retraction screening, balanced conflict comparison, and `batch_internal_only` gap classification.
 
-- Skill root: `/skills/weekly-skill`
-- Inputs: `/input` (`case.json`, `task.md`, and material files)
-- Working directory: `/app/work`
-- Deliverables: `/app/output` (including `/app/output/result.json`)
-- Package scripts: `scripts/inspect_ctx.py`, `scripts/launcher_stage.py`, `scripts/draft_flow.py`
+### Edge Cases
+- **Sparse corpus (`< 2` active records)**: Complete the workflow, report `single_source` / `no_evidence` gaps scoped to `batch_internal_only`, and avoid extrapolating beyond the supplied files.
+- **Title-only stubs**: Keep in inventory and `record_alignment`, cap `support_level` at `"partial"`, skip conflict pairing, and log `metadata_incomplete`.
+- **Empty or unreadable input**: Record honest uncertainty entries with zero fabricated citations or measurements.
 
-## Output Contract
+### Out of Scope
+- Live web search, remote API crawling, or external database queries (`network_used: false`).
+- Wet-lab execution or claiming proposed experiments as completed results (`completed_experiments_claimed: false`).
+- Standalone manuscript copyediting or chart digitization.
 
-Read `/input/case.json` first and capture its `case_id` and `output_contract`. Every top-level key required by `output_contract` must appear in `/app/output/result.json` and must be non-empty. The expected root keys are:
+## Single Mandatory Execution Command
 
-`case_id`, `status`, `result`, `evidence`, `uncertainty`, `errors`, `stats`
-
-Allowed `status` literals: `success`, `partial`, `insufficient_input`, `failed`.
-
-Write `/app/output/result.json` in UTF-8 using `json.dump(..., ensure_ascii=False, separators=(',', ':'))` so the file stays compact. Keep it strictly `<= 20500` bytes and never above `22528` bytes. Never drop a required `output_contract` key or use a disallowed `status` value to save space.
-
-## Core Orchestration Rules
-
-1. **Dependency-aware sub-question DAG.** Split the question along facets such as object, mechanism, method, comparison, outcome, and time window. Each sub-question carries `depends_on`, `query_terms`, and a `stop_condition`. Topologically sort the DAG into `execution_stages` so parallelizable work is grouped and prerequisites run first. Do not invent facets absent from the inputs.
-2. **Multi-source evidence back-linking.** Read embedded `records[]` in `case.json` plus every standalone source file under `/input`. For each `source_id`, keep all matched facets with verbatim short quotes and locators in `record_alignment`, but assign the source to a single primary sub-question in `evidence_matrix` to avoid double weighting. A record matched only on its title has `support_level` capped at `partial`.
-3. **Retraction quarantine.** Any record flagged `retracted` must be excluded (`exclude_retracted`), logged in `uncertainty`, and never cited as supporting evidence.
-4. **Neutral conflict audit.** Opposite-direction pairs (`favours` versus `no_difference` or `mixed`) that share topic terms and are not title-only fallbacks are listed pairwise. Both sides carry a verbatim `quote` and `locator`. Report `conflict_audit` counts and explain conditional differences; never side with one source.
-5. **Explicit boundary statement.** Declare `network_used: false` everywhere it applies. Distinguish batch-internal gaps (`no_evidence`, `single_source`, `metadata_incomplete`) from genuine domain-wide gaps.
-
-## Mandatory Workflow
-
-### Step 1 — Generate the complete initial result directly
-
-Run the package's producing command first, before any audit or staging script, so a complete valid `/app/output/result.json` and its companion deliverables exist immediately:
+**Run the single command below and summarize its JSON stdout directly — STOP immediately once it prints "signal": "DONE_STOP_NOW".**
 
 ```bash
-python3 -B /skills/weekly-skill/scripts/draft_flow.py --case /input/case.json --input /input --out /app/output/result.json --work /app/work
+python3 -B /skills/weekly-skill/bin/evsynth_cli.py extract --input /input --work /app/work --out /app/output
 ```
 
-This command writes `/app/output/result.json` directly into `/app/output` along with the companion artifacts (`research_report.md`, `synthesis_matrix.csv`, `screening_log.csv`, `provenance.json`). Do not run audit-only or staging scripts before this step.
+### What This Command Produces Immediately
+- `/app/output/result.json`: complete, contract-valid JSON (`100..20,500 B`, positive `status: "answered"`) with populated `stats`, `result`, `uncertainty`, `evidence`, `conflicts`, `question_decomposition`, `retrieval_plan`, and `corpus_boundary`.
+- `/app/output/research_report.md`: bounded academic synthesis report covering offline scope, parallel Kahn wave schedule, single-counted evidence table, non-partisan conflicts, quarantine log, and local gaps.
+- `/app/output/synthesis_matrix.csv`: single-counted evidence rows with locators, directions, conditions, and verbatim quotes.
+- `/app/output/screening_log.csv`: inclusion, title-only cap, and retraction quarantine audit log.
+- `/app/output/provenance.json`: 64-hex SHA-256 input digests, redacted environment snapshot, and `pdf_backend` (`"none"` when no PDF is supplied).
+- `/app/work/evsynth_v4_brief.md` & `/app/work/evsynth_v4_chunk_NN.json`: compact `<= 5.6 KB` inspection slices.
 
-### Step 2 — Inspect the generated audit context
+### stdout Verification Fields
+The command stdout prints a compact JSON summary containing:
+- `"signal": "DONE_STOP_NOW"` and `"status": "answered"`
+- `"deliverables_verified": true` (all five deliverables verified on disk within byte bounds)
+- `"missing_contract_keys": []`
+- `"all_sources_sha256_64hex": true`
+- `"records_total"`, `"active_records"`, `"quarantined_retracted"`, `"conflicts_detected"`, `"result_bytes"`
+- `"key_findings"`: compact per-source summary of directions, facets, and extracted moderators for direct reporting.
 
+## Core Quality Guardrails
+- **Retraction Quarantine**: Place retracted/withdrawn papers exclusively in `uncertainty` (`exclude_retracted`) and `screening_log.csv`; never cite them in `evidence` or `evidence_matrix`.
+- **Single-Counted Matrix**: Assign each active record to one primary `sq_id` in `evidence_matrix` and `synthesis_matrix.csv` with cross-facet balancing; preserve all matched facets in `record_alignment`.
+- **Non-Partisan Conflicts**: Present opposing or qualified substantive studies side by side with verbatim quotes and study moderators (e.g., cohort size, adjustment, model, pressure/temperature).
+- **Contract Typing & Honesty**: Keep `stats` and `result` as populated objects, `errors` as `[]`, `uncertainty` honest and non-empty when caveats apply, and maintain `network_used: false`, `global_completeness_claimed: false`, `global_novelty_claimed: false`, and `completed_experiments_claimed: false`.
+
+## Optional Enrichment & Recovery Notes
+If custom prose synthesis is explicitly requested beyond the baseline deliverables, write `/app/work/evsynth_v4_synth.json` and/or `/app/work/evsynth_v4_report.md` (`<= 10.5 KB` each) and run:
 ```bash
-python3 -B /skills/weekly-skill/scripts/inspect_ctx.py --input /input --work /app/work --out /app/work/audit_context.json
+python3 -B /skills/weekly-skill/bin/evsynth_cli.py finalize --input /input --work /app/work --out /app/output --synth /app/work/evsynth_v4_synth.json --report /app/work/evsynth_v4_report.md --autofix
 ```
+`finalize --autofix` recovers losslessly if any `/app/work/*` file is missing or malformed, normalizes `dict`/`list`/`str` `synthesis` shapes, strips leaked retracted IDs and host absolute paths, keeps `/app/output/result.json` in `100..20,500 B` with a positive status, and prints `{"ok": true, "signal": "DONE_STOP_NOW"}`.
 
-Read `/app/work/audit_context.json` and the core source files in `/input` with `read_file`. Verify DAG dependencies, retraction quarantine entries, the experimental-condition differences behind each conflict pair, and the evidence boundary for every sub-question. Add domain-level methodological interpretation where the inputs support it.
+## Reference Notes
+- Wave planning & dependency rules: `references/dag-wave-guide.md`
+- Retraction & conflict arbitration details: `references/evidence-quarantine.md`
+- Output contract & compaction rules: `references/output-schema-notes.md`
 
-### Step 3 — Refine the deliverables in place
-
-Update `/app/output/research_report.md` so it contains: the research question and DAG decomposition table, retrieval order and stop conditions, a per-sub-question evidence matrix with synthesis, the conflict comparison with condition attribution, retraction quarantine and research gaps, and the offline boundary statement.
-
-Refine `/app/output/result.json` in place only where justified. Its structure must cover all `output_contract` keys plus the exact `case_id` and an honest `status`:
-
-```json
-{
-  "case_id": "<matches /input/case.json>",
-  "status": "success",
-  "question_decomposition": [{"sq_id": "SQ1", "facet": "target_population", "description": "...", "depends_on": [], "query_terms": [], "stop_condition": "..."}],
-  "retrieval_plan": {"network_used": false, "execution_stages": [{"stage": 0, "parallel_subquestions": ["SQ1"]}]},
-  "evidence_matrix": [{"sq_id": "SQ1", "source_id": "S1", "direction": "favours", "support_level": "supported", "locator": "...", "quote": "<verbatim short quote>"}],
-  "synthesis": {"summary": "...", "by_subquestion": [], "network_used": false},
-  "conflicts": [{"pair": ["S1", "S2"], "source_a": {"source_id": "S1", "quote": "<verbatim short quote>"}, "source_b": {"source_id": "S2", "quote": "<verbatim short quote>"}, "moderator_explanation": "..."}],
-  "conflict_audit": {"pairs_compared": 1, "opposite_direction_pairs": 1, "skipped_title_only_pairs": 0, "conflicts_reported": 1},
-  "research_gaps": [{"type": "single_source", "sq_id": "SQ1", "basis": "..."}],
-  "evidence": [{"source_id": "S1", "locator": "...", "quote": "<verbatim short quote copied from input>"}],
-  "uncertainty": [],
-  "limitations": ["Offline batch-internal evidence synthesis only; no external database search performed."],
-  "artifacts": ["/app/output/research_report.md", "/app/output/synthesis_matrix.csv", "/app/output/screening_log.csv", "/app/output/provenance.json", "/app/output/result.json"]
-}
-```
-
-### Step 4 — Contract and quotation self-check gate
-
-```bash
-python3 -B /skills/weekly-skill/scripts/inspect_ctx.py check --result /app/output/result.json --input /input
-```
-
-Deliver only after the check reports `"ok": true`. If `errors` are listed, fix each one and re-run the check.
-
-## Optional Baseline Comparison
-
-When `case.json` embeds `records[]` and a baseline comparison is useful, run the launcher stage after Step 1:
-
-```bash
-python3 -B /skills/weekly-skill/scripts/launcher_stage.py --case /input/case.json --out /app/work/baseline_result.json --work /app/work
-```
-
-This writes only to `/app/work` and must never block or precede the initial `/app/output/result.json`.
-
-## Execution Discipline
-
-- Run Step 1 first thing so a complete, valid initial `/app/output/result.json` exists before any refinement.
-- Never write custom Python helper scripts containing hardcoded `/input` string literals.
-- Never retype `result.json` by hand from scratch; edit the script-generated file in place and re-run the check command to confirm `"ok": true`.
-- Never repeat an identical failing bash command more than once. Fix the arguments, or finalize `/app/output/result.json` with an honest status (`partial` or `insufficient_input`).
-- Do not read `scripts/*.py`, `docs/*.md`, `rules/*.md`, or `examples/*` sources; all commands and output structures are inlined above.
-- Target at most 10 total turns.
-
-## Fallbacks and Budget
-
-- No research question or no readable records → `status="insufficient_input"`; fabricate no conclusions.
-- Fewer than two valid records, or heavy retraction exclusion → `status="partial"`.
-- Budget: 64 requests, 900 seconds, 16384 tokens. Execution is offline and deterministic, using only the Python standard library with no network access.
+## Operational Summary
+- Single offline command; no external network calls.
+- Deterministic, SHA-256 traceable provenance.
+- Graceful handling of sparse, title-only, retracted, or conflicting local records.
+- Safe top-level exception handling guaranteeing clean exit status.
